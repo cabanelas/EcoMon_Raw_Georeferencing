@@ -109,6 +109,7 @@ plot(EMstrat_b)
 plot(EMstrat_b["Region"])
 plot(st_geometry(EMstrat_b))
 plot(EMstrat_b, graticule = st_crs(EMstrat_b), axes = TRUE)
+plot(st_geometry(EMstrat_b), col = "#f2f2f2", bg = "skyblue")
 
 st_geometry_type(EMstrat)
 st_geometry_type(EMstrat_b)
