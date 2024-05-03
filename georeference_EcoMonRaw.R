@@ -18,6 +18,8 @@ library(tidyverse) #v2.0.0
 library(sp) #v2.1.4 #deprecated?? check; run script without this loaded
 library(sf) #1.0.15
 library(terra) #1.7.71
+library(ggOceanMaps)
+library(ggspatial)
 
 ## ------------------------------------------ ##
 #            Data -----
@@ -108,7 +110,6 @@ EMstrat_b <- st_read("raw/EcomonStrata_v4b.shp") #48 polygons
 plot(EMstrat_b)
 plot(EMstrat_b["Region"])
 plot(st_geometry(EMstrat_b))
-plot(EMstrat_b, graticule = st_crs(EMstrat_b), axes = TRUE)
 plot(st_geometry(EMstrat_b), col = "#f2f2f2", bg = "skyblue")
 
 st_geometry_type(EMstrat)
@@ -139,6 +140,8 @@ EMstrat_merged_int <- dplyr::intersect(EMstrat, EMstrat_b)
 #raster::intersect(EMstrat, EMstrat_b)
 #st_intersects(EMstrat, EMstrat_b)
 
+plot(EMstrat_b, graticule = st_crs(EMstrat_b), axes = TRUE)
+
 which(!st_is_valid(EMstrat_merged_int))
 EMstrat_merged_int <- st_make_valid(EMstrat_merged_int)
 
@@ -153,6 +156,55 @@ EMstrat_b %>%
 
 EMstrat_merged_int1 <- st_as_sf(EMstrat_merged_int)
 eco_sf1 <- st_as_sf(eco, coords = c("lon", "lat"), crs = st_crs(EMstrat_merged_int1))
+joined_data <- st_join(eco_sf1, EMstrat_merged_int1)
+
+coordinates <- st_coordinates(joined_data)
+
+# Convert the coordinates to a data frame
+coordinates_df <- as.data.frame(coordinates)
+
+# Rename the columns
+names(coordinates_df) <- c("lon", "lat")
+
+# Combine the coordinates with other columns from joined_data
+joined_data <- cbind(joined_data, coordinates_df)
+
+joined_data <- joined_data %>%
+  mutate(Region = case_when(
+    is.na(Region) ~ "Outside",
+    TRUE ~ Region
+  ))
+
+# maybe should end up with columns: 
+# "region" "strata_47" "strata_46" "strata_26" 
+
+plot(joined_data)
+
+# 
+MAB <- joined_data %>%
+  filter(Region == "MAB")
+plot(MAB)
+
+
+## ggOceanMaps
+basemap(limits = c(-80, -64, 32, 46)) +
+  ggspatial::geom_spatial_point(data = MAB, aes(x = lon, y = lat, color = "Area"))
+
+basemap(limits = c(-80, -64, 32, 46),
+        bathymetry = T,
+        bathy.style = "rcb") +
+  ggspatial::geom_spatial_point(data = joined_data, 
+                                aes(x = lon, y = lat, color = "Region"))
+  
+
+
+
+
+
+
+
+
+
 
 eco_sf <- st_as_sf(eco, coords = c("lon", "lat"), crs = st_crs(EMstrat_merged_int))
 #joined_data <- st_join(eco_sf, EMstrat_merged_int)
@@ -194,8 +246,6 @@ eco2 <- subset(eco2, select=c(cruise_name, Region, type, station:lopame_100m3))
 
 #write.csv(eco2, "output/EcoMon_Plankton_Data_v3_8_withRegionType.csv",
 #          row.names = FALSE)
-
-
 ##### keeping all info from shapefile
 c.data <- over(eco, ecomap)
 eco$Name <- c.data$Name
@@ -212,63 +262,6 @@ eco1a <- subset(eco1a, select=c(cruise_name, season:Type, station:lopame_100m3))
 
 #write.csv(eco1a, "output/EcoMon_Plankton_Data_v3_8_withALLSPF_INFO.csv",
 #          row.names = FALSE)
-
-
-
-
-
-
-
-##
-lon <- eco$lon
-lat <- eco$lat
-# Initialize vectors
-rgn <- rep(0, length(lat))
-strat <- rep(0, length(lat))
-
-# Create plot
-plot(NULL, xlim = range(lon), ylim = range(lat), xlab = "Longitude (º)", ylab = "Latitude (º)")
-
-for (j in 1:47) {
-  x <- eco[[j]]$x
-  y <- eco[[j]]$y
-  cx <- eco[[j]]$cx
-  cy <- eco[[j]]$cy
-  
-  in_polygon <- point.in.polygon(lon, lat, x, y)
-  strat[in_polygon] <- j
-  
-  if (j <= 13) { # MAB
-    rgn[in_polygon] <- 1
-    lines(x, y, col = "red")
-    text(cx, cy, labels = j)
-  } else if (j > 13 && j <= 25) { # SNE
-    rgn[in_polygon] <- 2
-    lines(x, y, col = "blue")
-    text(cx, cy, labels = j)
-  } else if (j > 25 && j <= 32) { # GB
-    rgn[in_polygon] <- 3
-    lines(x, y, col = "darkgreen")
-    text(cx, cy, labels = j)
-  } else { # GOM
-    rgn[in_polygon] <- 4
-    lines(x, y, col = "magenta")
-    text(cx, cy, labels = j)
-  }
-}
-
-
-# Add legend
-legend("bottomright", legend = c("MAB", "SNE", "GB", "GoM"), col = c("red", "blue", "darkgreen", "magenta"), lwd = 1)
-
-# Add title
-title("Strata and Regions")
-
-
-
-# maybe should end up with columns: 
-# "region" "strata_47" "strata_46" "strata_26" 
-
 
 
 ## ------------------------------------------ ##
