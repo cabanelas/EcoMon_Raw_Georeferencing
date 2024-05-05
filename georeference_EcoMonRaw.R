@@ -20,6 +20,7 @@ library(sf) #1.0.15
 library(terra) #1.7.71
 library(ggOceanMaps)
 library(ggspatial)
+library(cowplot)
 
 ## ------------------------------------------ ##
 #            Data -----
@@ -56,7 +57,7 @@ eco <- eco %>%
   mutate(year = ifelse(year >50, year +1900, year +2000))
 
 # Need to turn abundance data into spatial points df 
-coordinates(eco) <- ~ lon + lat #sp package
+#coordinates(eco) <- ~ lon + lat #sp package
 
 ####################
 
@@ -103,15 +104,22 @@ coordinates(eco) <- ~ lon + lat #sp package
 EMstrat <- st_read("raw/EcomonStrata_v4.shp") #108 polygons
 # v4 created 08JUN2012
 # st_read from sf package
+st_layers("raw/EcomonStrata_v4.shp")
 
 EMstrat_b <- st_read("raw/EcomonStrata_v4b.shp") #48 polygons 
 # v4b created 04JAN2016
+st_layers("raw/EcomonStrata_v4b.shp")
 
-plot(EMstrat_b)
-plot(EMstrat_b["Region"])
-plot(st_geometry(EMstrat_b))
-plot(st_geometry(EMstrat_b), col = "#f2f2f2", bg = "skyblue")
+# some polygons in the v4 shp are "not closed" - honestly not sure what this means as they look okay
+#Points of LinearRing do not form a closed linestring
+!st_is_valid(EMstrat)
+plot(EMstrat[!st_is_valid(EMstrat), ])
 
+# check validity of geometry 
+which(!st_is_valid(EMstrat))
+which(!st_is_valid(EMstrat_b))
+
+# check the geometry type of objects
 st_geometry_type(EMstrat)
 st_geometry_type(EMstrat_b)
 
@@ -128,34 +136,139 @@ st_crs(EMstrat_b)
 st_bbox(EMstrat) #extent of our outline
 st_bbox(EMstrat_b) 
 
-# some polygons in the v4 shp are "not closed" - honestly not sure what this means as they look okay
-#Points of LinearRing do not form a closed linestring
-!st_is_valid(EMstrat)
-plot(EMstrat[!st_is_valid(EMstrat), ])
+# make an invalid geometry valid
+EMstrat_valid <- st_make_valid(EMstrat)
+EMstrat_b_valid <- st_make_valid(EMstrat_b)
 
-which(!st_is_valid(EMstrat))
-which(!st_is_valid(EMstrat_b))
-
+## CHECK this
 EMstrat_merged_int <- dplyr::intersect(EMstrat, EMstrat_b)
-#raster::intersect(EMstrat, EMstrat_b)
-#st_intersects(EMstrat, EMstrat_b)
-
-plot(EMstrat_b, graticule = st_crs(EMstrat_b), axes = TRUE)
+#tried: raster::intersect(EMstrat, EMstrat_b) &
+#st_intersects(EMstrat_valid, EMstrat_b) but dont work
+st_join(EMstrat_valid, EMstrat_b_valid)
+st_union(EMstrat_valid, EMstrat_b_valid)
+st_intersection(EMstrat_valid, EMstrat_b_valid)
+st_sym_difference(EMstrat_valid, EMstrat_b_valid)
 
 which(!st_is_valid(EMstrat_merged_int))
 EMstrat_merged_int <- st_make_valid(EMstrat_merged_int)
 
-ggplot() + 
-  geom_sf(data = EMstrat_merged_int, size = 1.5, color = "black", fill = "cyan1") + 
-  coord_sf()
+## ------------------------------------------ ##
+#            Comparing shp1 & shp2  -----
+## ------------------------------------------ ##
+
+#plot EMstrat
+plot(EMstrat_valid)
+plot(EMstrat_valid["Region"])
+plot(EMstrat_valid$geometry[EMstrat_valid$Region %in% c("SNE", "MAB")], 
+     main = "Map of Regions SNE and MAB")
+plot(EMstrat_valid$geometry[EMstrat_valid$Region %in% c("SNE", "MAB")], 
+     col = ifelse(EMstrat_valid$Region %in% "SNE", "blue", "red"),
+     main = "Map of Regions SNE and MAB")
+legend("topright", legend = c("SNE", "MAB"), fill = c("blue", "red"))
+plot(st_geometry(EMstrat_valid))
+plot(st_geometry(EMstrat_valid), col = "#f2f2f2", bg = "skyblue")
+
+#plot EMstrat_b
+plot(EMstrat_b)
+plot(EMstrat_b["Region"])
+plot(EMstrat_b$geometry[EMstrat_b$Region %in% c("SNE", "MAB")], 
+     col = ifelse(EMstrat_b$Region %in% "SNE", "blue", "red"),
+     main = "Map of Regions SNE and MAB")
+legend("topright", legend = c("SNE", "MAB"), fill = c("blue", "red"))
+plot(st_geometry(EMstrat_b))
+plot(st_geometry(EMstrat_b), col = "#f2f2f2", bg = "skyblue")
+plot(EMstrat_b, graticule = st_crs(EMstrat_b), axes = TRUE)
+
+###############################
 
 EMstrat_b %>%
   ggplot() +
   geom_sf()
 #  coord_sf()
 
+EMstrat_b %>%
+  ggplot() +
+  geom_sf() +
+  geom_point(data = eco, aes(x = lon, y = lat), 
+             color = "red", size = 1, 
+             alpha=0.1)
+
+ggplot() + 
+  geom_sf(data = EMstrat_valid, aes(fill = Region), size = 1.5) + 
+  coord_sf()
+ggplot() + 
+  geom_sf(data = EMstrat_valid, aes(fill = Type), size = 1.5) + 
+  coord_sf()
+
+NES_shp1 <- ggplot() + 
+  geom_sf(data = filter(EMstrat_valid, Region %in% c("MAB", "SNE", "GOM", "GB")), 
+          aes(fill = Type), size = 1.5) + 
+  coord_sf()
+
+###############################
+ggplot() + 
+  geom_sf(data = EMstrat_merged_int, size = 1.5, color = "black", fill = "cyan1") + 
+  coord_sf()
+
+NES_shp2 <- ggplot() + 
+  geom_sf(data = EMstrat_merged_int, aes(fill = Type), size = 1.5) + 
+  coord_sf() #same as plotting EMstrat_b
+
+plot_grid(NES_shp1,NES_shp2)
+
+###############################
+types_NES_shp1 <- unique(EMstrat_valid$Type)
+types_NES_shp2 <- unique(EMstrat_merged_int$Type)
+
+# Find "Type" values that differ between the two objects
+diff_types <- setdiff(types_NES_shp1, types_NES_shp2)
+
+# Filter geometries for the differing "Type" values in each object
+NES_shp1_diff <- ggplot() + 
+  geom_sf(data = filter(EMstrat_valid, Type %in% diff_types), aes(fill = Type), size = 1.5) + 
+  coord_sf()
+
+NES_shp2_diff <- ggplot() + 
+  geom_sf(data = filter(EMstrat_merged_int, Type %in% diff_types), aes(fill = Type), size = 1.5) + 
+  coord_sf()
+
+# Plot the differing "Type" values
+plot_grid(NES_shp1_diff, NES_shp2_diff)
+
+###############################
+
+Sta_NES_shp1 <- unique(EMstrat_valid$NumofSta)
+Sta_NES_shp2 <- unique(EMstrat_merged_int$NumofSta)
+
+# Find "Type" values that differ between the two objects
+diff_Sta <- setdiff(Sta_NES_shp1, Sta_NES_shp2)
+
+# Filter geometries for the differing "Type" values in each object
+NES_shp1_diff_Sta <- ggplot() + 
+  geom_sf(data = filter(EMstrat_valid, NumofSta %in% diff_Sta), 
+          aes(fill = NumofSta), size = 1.5) + 
+  coord_sf()
+
+NES_shp2_diff_Sta <- ggplot() + 
+  geom_sf(data = filter(EMstrat_merged_int, NumofSta %in% diff_Sta), 
+          aes(fill = NumofSta), size = 1.5) + 
+  coord_sf()
+
+# Plot the differing "Type" values
+plot_grid(NES_shp1_diff_Sta, NES_shp2_diff_Sta)
+
+
+## ------------------------------------------ ##
+#         Merging bio EcoMon + geo/shp  -----
+## ------------------------------------------ ##
+# Need to add the regions + other spatial information to the EcoMon data based 
+#on lat and lon 
+
+#should try merging them separately and together
+
 EMstrat_merged_int1 <- st_as_sf(EMstrat_merged_int)
-eco_sf1 <- st_as_sf(eco, coords = c("lon", "lat"), crs = st_crs(EMstrat_merged_int1))
+eco_sf1 <- st_as_sf(eco, coords = c("lon", "lat"), 
+                    crs = st_crs(EMstrat_merged_int))
 joined_data <- st_join(eco_sf1, EMstrat_merged_int1)
 
 coordinates <- st_coordinates(joined_data)
@@ -184,9 +297,18 @@ plot(joined_data)
 MAB <- joined_data %>%
   filter(Region == "MAB")
 plot(MAB)
+GOM <- joined_data %>%
+  filter(Region == "GOM")
+plot(GOM)
 
+ggplot() + 
+  geom_sf(data = GOM, aes(color = Type), size = 1.5) + 
+  coord_sf()
 
-## ggOceanMaps
+## ------------------------------------------ ##
+#              ggOceanMaps  -----
+## ------------------------------------------ ##
+
 basemap(limits = c(-80, -64, 32, 46)) +
   ggspatial::geom_spatial_point(data = MAB, aes(x = lon, y = lat, color = "Area"))
 
