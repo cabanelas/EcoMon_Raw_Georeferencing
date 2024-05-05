@@ -4,8 +4,9 @@
 ###############################################################
 ## by: Alexandra Cabanelas
 ###############################################################
-## Adding regions to data from polygon shapefile data
-## 
+## Adding regions & spatial information to raw EcoMon data from polygon 
+## shapefile data
+## Georeferencing EcoMon data
 
 ## ------------------------------------------ ##
 #            Packages -----
@@ -33,7 +34,9 @@ library(cowplot)
 # can download EcoMon data from 
 #https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.nodc:0187513 
 # NCEI Accession 0187513 v3.3 
-eco <- read.csv("raw/EcoMon_Plankton_Data_v3_8.csv", header = TRUE)
+ 
+eco <- read.csv(file.path("raw", "EcoMon_Plankton_Data_v3_8.csv"),
+                header = TRUE)
 
 # 289 columns; to make all columns viewable
 #rstudioapi::writeRStudioPreference("data_viewer_max_columns", 1000L)
@@ -101,14 +104,14 @@ eco <- eco %>%
     #382 = 38 west
 # 48 total polygons.
 
-EMstrat <- st_read("raw/EcomonStrata_v4.shp") #108 polygons
+EMstrat <- st_read(file.path("raw", "EcomonStrata_v4.shp")) #108 polygons
 # v4 created 08JUN2012
 # st_read from sf package
-st_layers("raw/EcomonStrata_v4.shp")
+st_layers(file.path("raw", "EcomonStrata_v4.shp"))
 
-EMstrat_b <- st_read("raw/EcomonStrata_v4b.shp") #48 polygons 
+EMstrat_b <- st_read(file.path("raw", "EcomonStrata_v4b.shp")) #48 polygons 
 # v4b created 04JAN2016
-st_layers("raw/EcomonStrata_v4b.shp")
+st_layers(file.path("raw", "EcomonStrata_v4b.shp"))
 
 # some polygons in the v4 shp are "not closed" - honestly not sure what this means as they look okay
 #Points of LinearRing do not form a closed linestring
@@ -142,9 +145,11 @@ EMstrat_b_valid <- st_make_valid(EMstrat_b)
 
 ## CHECK this
 EMstrat_merged_int <- dplyr::intersect(EMstrat, EMstrat_b)
+CHECKEMstrat_merged_int <- dplyr::intersect(EMstrat_valid, EMstrat_b_valid)
+
 #tried: raster::intersect(EMstrat, EMstrat_b) &
 #st_intersects(EMstrat_valid, EMstrat_b) but dont work
-st_join(EMstrat_valid, EMstrat_b_valid)
+C2HECKEMstrat_merged_int <- st_join(EMstrat_valid, EMstrat_b_valid)
 st_union(EMstrat_valid, EMstrat_b_valid)
 st_intersection(EMstrat_valid, EMstrat_b_valid)
 st_sym_difference(EMstrat_valid, EMstrat_b_valid)
@@ -263,7 +268,7 @@ plot_grid(NES_shp1_diff_Sta, NES_shp2_diff_Sta)
 ## ------------------------------------------ ##
 # Need to add the regions + other spatial information to the EcoMon data based 
 #on lat and lon 
-
+checkh <- st_join(eco_sf1, C2HECKEMstrat_merged_int)
 #should try merging them separately and together
 
 EMstrat_merged_int1 <- st_as_sf(EMstrat_merged_int)
