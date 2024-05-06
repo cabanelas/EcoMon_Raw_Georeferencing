@@ -17,11 +17,14 @@ library(tidyverse) #v2.0.0
 #library(rgdal) #now retired
 # can use sf/stars/terra instead 
 library(sp) #v2.1.4 #deprecated?? check; run script without this loaded
-library(sf) #1.0.15
-library(terra) #1.7.71
-library(ggOceanMaps)
-library(ggspatial)
-library(cowplot)
+library(sf) #v1.0.15
+library(terra) #v1.7.71
+library(ggOceanMaps) #v2.2.0
+library(ggspatial) #v1.1.8
+library(cowplot) #v1.1.3
+
+#or just run
+#librarian::shelf(tidyverse, sp, sf, terra, ggOceanMaps, ggpatial, cowplot)
 
 ## ------------------------------------------ ##
 #            Data -----
@@ -59,14 +62,15 @@ eco$year <- as.numeric(eco$year)
 eco <- eco %>%
   mutate(year = ifelse(year >50, year +1900, year +2000))
 
-# Need to turn abundance data into spatial points df 
-#coordinates(eco) <- ~ lon + lat #sp package
-
 ####################
 
 ###########
 ## -- SHAPEFILES 
 ########### 
+
+# can download EcoMon shapefiles data from 
+#https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.nodc:0187513 
+# NCEI Accession 0187513 v3.3 
 
 # The EcoMon data download comes with two shapefiles: EcomonStrata_v4 & EcomonStrata_v4b
 # 
@@ -113,6 +117,9 @@ EMstrat_b <- st_read(file.path("raw", "EcomonStrata_v4b.shp")) #48 polygons
 # v4b created 04JAN2016
 st_layers(file.path("raw", "EcomonStrata_v4b.shp"))
 
+
+################################################################
+
 # some polygons in the v4 shp are "not closed" - honestly not sure what this means as they look okay
 #Points of LinearRing do not form a closed linestring
 !st_is_valid(EMstrat)
@@ -136,6 +143,10 @@ EMstrat_b <- st_set_crs(EMstrat_b, 4326)
 st_crs(EMstrat) #coordinate reference system set to WGS84
 st_crs(EMstrat_b)
 
+# combine both shapefiles 
+EMstrat_tog <- rbind(EMstrat, EMstrat_b)
+EMstrat_tog_val <- st_make_valid(EMstrat_tog) #CRS
+
 st_bbox(EMstrat) #extent of our outline
 st_bbox(EMstrat_b) 
 
@@ -143,19 +154,69 @@ st_bbox(EMstrat_b)
 EMstrat_valid <- st_make_valid(EMstrat)
 EMstrat_b_valid <- st_make_valid(EMstrat_b)
 
-## CHECK this
+## merge shp - not sure if this makes sense
 EMstrat_merged_int <- dplyr::intersect(EMstrat, EMstrat_b)
-CHECKEMstrat_merged_int <- dplyr::intersect(EMstrat_valid, EMstrat_b_valid)
+EMstrat_merged_int <- st_make_valid(EMstrat_merged_int)
 
-#tried: raster::intersect(EMstrat, EMstrat_b) &
-#st_intersects(EMstrat_valid, EMstrat_b) but dont work
-C2HECKEMstrat_merged_int <- st_join(EMstrat_valid, EMstrat_b_valid)
-st_union(EMstrat_valid, EMstrat_b_valid)
-st_intersection(EMstrat_valid, EMstrat_b_valid)
-st_sym_difference(EMstrat_valid, EMstrat_b_valid)
+EMstrat_merged_int_valid <- dplyr::intersect(EMstrat_valid, EMstrat_b_valid)
+
+st_intersects(EMstrat_valid, EMstrat_b_valid)
 
 which(!st_is_valid(EMstrat_merged_int))
-EMstrat_merged_int <- st_make_valid(EMstrat_merged_int)
+
+
+## ------------------------------------------ ##
+#         Merging bio EcoMon + geo/shp  -----
+## ------------------------------------------ ##
+# Need to add the regions + other spatial information to the EcoMon data based 
+#on lat and lon 
+
+eco1<-eco
+
+# Need to turn abundance data into spatial points df ; sp package
+coordinates(eco1) <- ~ lon + lat #makes it a SpatialPointsDataFrame
+
+# makes it a SpatialPolygonsDataFrame
+EMstrat_tog_val1 <- as(EMstrat_tog_val, "Spatial") 
+
+# attribute table of a shapefile
+names(EMstrat_tog_val1@data)
+
+# check Coordinate Reference System
+st_crs(eco1) 
+
+# set CRS to match shapefile/polygon CRS
+proj4string(EMstrat_tog_val1)
+eco1@proj4string <- EMstrat_tog_val1@proj4string
+#st_crs(eco1) <- st_crs(EMstrat_tog_val1) - DOESNT WORK
+#proj4string(eco1a) <- CRS("+proj=longlat +datum=WGS84")
+
+plot(EMstrat_tog_val1)
+points(eco1, pch=20)
+
+# assign lat lon points from abundance df to polygon from shp
+all.data <- sp::over(eco1, EMstrat_tog_val1) 
+
+# extract features 
+eco1$Name <- all.data$Name
+eco1$NumofPoly <- all.data$NumofPoly
+eco1$NumofSta <- all.data$NumofSta
+eco1$Region <- all.data$Region
+eco1$Area <- all.data$Area
+eco1$Type <- all.data$Type
+
+eco_fin <- as.data.frame(eco1)
+
+#move region & type columns 
+eco_fin <- subset(eco_fin, select=c(cruise_name, Region:Type, station:lopame_100m3))
+
+#write.csv(eco_fin, 
+#          file.path("output","EcoMon_Plankton_Data_v3_8_georef.csv"),
+#          row.names = FALSE)
+
+# maybe should end up with columns: 
+# "region" "strata_47" "strata_46" "strata_26" 
+
 
 ## ------------------------------------------ ##
 #            Comparing shp1 & shp2  -----
@@ -263,18 +324,69 @@ NES_shp2_diff_Sta <- ggplot() +
 plot_grid(NES_shp1_diff_Sta, NES_shp2_diff_Sta)
 
 
+
+
+
 ## ------------------------------------------ ##
-#         Merging bio EcoMon + geo/shp  -----
+#       Other merging approaches I tried  -----
 ## ------------------------------------------ ##
-# Need to add the regions + other spatial information to the EcoMon data based 
-#on lat and lon 
-checkh <- st_join(eco_sf1, C2HECKEMstrat_merged_int)
-#should try merging them separately and together
+
+#eco1 <- spTransform(eco1, CRS(wgs84))
+#eco1 <- spTransform(eco1, CRS("+init=epsg:4326"))
+#proj4string(eco1) <- CRS("+init=epsg:4326")
+#checkh <- st_join(eco_sf1, C2HECKEMstrat_merged_int)
+
+#EMstrat_valid_sp <- as(st_geometry(EMstrat_valid), "Spatial")
+#EMstrat_valid_sp <- as(EMstrat_valid, "Spatial")
+#sf:::as_Spatial(nc$geom)
+#aa <- over(eco1, EMstrat_valid_sp)
+#aa2 <- over(eco1, EMstrat_tog_val1)
+## checking if eco_fin and aa are the same
+#identical(eco_fin, aa2)
+
+##########
+##########
+
+head(EMstrat_tog_val1@data)
+
+#using sf package
+eco_sf <- sf::st_as_sf(eco,
+             coords = c("lon","lat"), 
+             crs = 4326) #or crs=st_crs(EMstrat_tog_val)
+
+# why does this result in 65110 obs? instead of 32693
+eco_joined <- sf::st_intersection(eco_sf, EMstrat_tog_val)
+#eco_sf %>%
+#  sf::st_intersection(EMstrat_tog_val) %>%
+#  sf::st_set_geometry(NULL)
+
+eco_joined_MAB <- eco_joined %>%
+  filter(Region == "MAB")
+
+ggplot() + 
+  geom_sf(data = eco_joined_MAB, 
+          aes(fill = Type), size = 1.5) + 
+  coord_sf()
+
+ggplot() + 
+  geom_point(data = filter(eco_fin, Region %in% c("MAB")), 
+          aes(x = lon, y = lat, fill = Type), size = 1.5) + 
+  coord_sf()
+
+
+##########
+##########
 
 EMstrat_merged_int1 <- st_as_sf(EMstrat_merged_int)
 eco_sf1 <- st_as_sf(eco, coords = c("lon", "lat"), 
                     crs = st_crs(EMstrat_merged_int))
+
 joined_data <- st_join(eco_sf1, EMstrat_merged_int1)
+#joined_data1 <- st_join(eco_sf1, EMstrat_tog_val1)
+identical(eco_fin, joined_data)
+
+joined_data2 <- st_join(eco_sf1, EMstrat_merged_int1,
+                           join = st_within)
 
 coordinates <- st_coordinates(joined_data)
 
@@ -293,36 +405,21 @@ joined_data <- joined_data %>%
     TRUE ~ Region
   ))
 
-# maybe should end up with columns: 
-# "region" "strata_47" "strata_46" "strata_26" 
 
-plot(joined_data)
-
-# 
 MAB <- joined_data %>%
   filter(Region == "MAB")
+
 plot(MAB)
+
 GOM <- joined_data %>%
   filter(Region == "GOM")
+
 plot(GOM)
 
 ggplot() + 
   geom_sf(data = GOM, aes(color = Type), size = 1.5) + 
   coord_sf()
 
-## ------------------------------------------ ##
-#              ggOceanMaps  -----
-## ------------------------------------------ ##
-
-basemap(limits = c(-80, -64, 32, 46)) +
-  ggspatial::geom_spatial_point(data = MAB, aes(x = lon, y = lat, color = "Area"))
-
-basemap(limits = c(-80, -64, 32, 46),
-        bathymetry = T,
-        bathy.style = "rcb") +
-  ggspatial::geom_spatial_point(data = joined_data, 
-                                aes(x = lon, y = lat, color = "Region"))
-  
 
 
 
@@ -332,63 +429,6 @@ basemap(limits = c(-80, -64, 32, 46),
 
 
 
-
-eco_sf <- st_as_sf(eco, coords = c("lon", "lat"), crs = st_crs(EMstrat_merged_int))
-#joined_data <- st_join(eco_sf, EMstrat_merged_int)
-#intersection <- st_intersection(eco_sf, EMstrat_merged_int)
-
-
-eco_sf1 <- st_as_sf(eco, coords = c("lon", "lat"))
-st_crs(eco_sf1) <- st_crs(EMstrat_merged_int)
-# ST join and st intersection still not working 
-
-sp::over(eco_sf, EMstrat_merged_int)
-sp::over(eco, EMstrat_merged_int)
-
-over(eco_sf1, EMstrat_merged_int[,"Region"])
-
-
-# Need to turn abundance data into spatial points df 
-coordinates(eco) <- ~ lon + lat
-
-a.data <- over(eco, ecomap[,"Region"])
-eco$Region <- a.data$Region
-eco1 <- as.data.frame(eco)
-
-#move region column 
-eco1 <- subset(eco1, select=c(cruise_name, Region, station:lopame_100m3))
-
-#write.csv(eco1, "output/EcoMon_Plankton_Data_v3_8_withREGION.csv", 
-#          row.names = FALSE)
-
-################################################################
-
-# Add region type to df 
-b.data <- over(eco, ecomap[,"Type"])
-eco$type <- b.data$Type
-eco2 <- as.data.frame(eco)
-
-#move region & type columns 
-eco2 <- subset(eco2, select=c(cruise_name, Region, type, station:lopame_100m3))
-
-#write.csv(eco2, "output/EcoMon_Plankton_Data_v3_8_withRegionType.csv",
-#          row.names = FALSE)
-##### keeping all info from shapefile
-c.data <- over(eco, ecomap)
-eco$Name <- c.data$Name
-eco$NumofPoly <- c.data$NumofPoly
-eco$NumofSta <- c.data$NumofSta
-eco$Region <- c.data$Region
-eco$Area <- c.data$Area
-eco$Type <- c.data$Type
-
-eco1a <- as.data.frame(eco)
-
-#move region & type columns 
-eco1a <- subset(eco1a, select=c(cruise_name, season:Type, station:lopame_100m3))
-
-#write.csv(eco1a, "output/EcoMon_Plankton_Data_v3_8_withALLSPF_INFO.csv",
-#          row.names = FALSE)
 
 
 ## ------------------------------------------ ##
@@ -400,3 +440,84 @@ eco1a <- subset(eco1a, select=c(cruise_name, season:Type, station:lopame_100m3))
     #by the Ecosystem Monitoring (EcoMon) Project from 1977-02-13 to 2021-11-15 
     #(NCEI Accession 0187513). NOAA National Centers for Environmental Information. 
     #Dataset. https://www.ncei.noaa.gov/archive/accession/0187513. Accessed [01MAY2024].
+
+
+
+## ------------------------------------------ ##
+#            Session Info -----
+## ------------------------------------------ ##
+# when I initially wrote script
+
+#>sessionInfo()
+
+#R version 4.3.3 (2024-02-29 ucrt)
+#Platform: x86_64-w64-mingw32/x64 (64-bit)
+#Running under: Windows 11 x64 (build 22631)
+
+#Matrix products: default
+
+#locale:
+#[1] LC_COLLATE=English_United States.utf8 
+#[2] LC_CTYPE=English_United States.utf8   
+#[3] LC_MONETARY=English_United States.utf8
+#[4] LC_NUMERIC=C                          
+#[5] LC_TIME=English_United States.utf8    
+
+#time zone: America/New_York
+#tzcode source: internal
+
+#attached base packages:
+#[1] stats     graphics  grDevices utils     datasets  methods  
+#[7] base     
+
+#other attached packages:
+#[1] cowplot_1.1.3     ggspatial_1.1.8   ggOceanMaps_2.2.0
+#[4] terra_1.7-29      sf_1.0-15         sp_1.6-1         
+#[7] lubridate_1.9.3   forcats_1.0.0     stringr_1.5.1    
+#[10] dplyr_1.1.4       purrr_1.0.2       readr_2.1.4      
+#[13] tidyr_1.3.1       tibble_3.2.1      ggplot2_3.5.0    
+#[16] tidyverse_2.0.0  
+
+#loaded via a namespace (and not attached):
+#[1] utf8_1.2.4         generics_0.1.3     lwgeom_0.2-13     
+#[4] class_7.3-22       KernSmooth_2.23-22 stringi_1.8.3     
+#[7] lattice_0.22-5     hms_1.1.3          magrittr_2.0.3    
+#[10] grid_4.3.3         timechange_0.3.0   e1071_1.7-14      
+#[13] DBI_1.2.2          fansi_1.0.6        scales_1.3.0      
+#[16] codetools_0.2-19   abind_1.4-5        cli_3.6.2         
+#[19] rlang_1.1.3        units_0.8-5        munsell_0.5.0     
+#[22] withr_3.0.0        parallel_4.3.3     tools_4.3.3       
+#[25] tzdb_0.4.0         colorspace_2.1-0   vctrs_0.6.5       
+#[28] R6_2.5.1           proxy_0.4-27       lifecycle_1.0.4   
+#[31] classInt_0.4-10    pkgconfig_2.0.3    pillar_1.9.0      
+#[34] gtable_0.3.4       glue_1.7.0         Rcpp_1.0.12       
+#[37] tidyselect_1.2.0   rstudioapi_0.15.0  compiler_4.3.3    
+#[40] stars_0.6-2  
+
+
+#> R.version
+                                
+#platform       x86_64-w64-mingw32               
+#arch           x86_64                           
+#os             mingw32                          
+#crt            ucrt                             
+#system         x86_64, mingw32                  
+#status                                          
+#major          4                                
+#minor          3.3                              
+#year           2024                             
+#month          02                               
+#day            29                               
+#svn rev        86002                            
+#language       R                                
+#version.string R version 4.3.3 (2024-02-29 ucrt)
+#nickname       Angel Food Cake                  
+
+
+
+
+### relevant links
+#https://stackoverflow.com/questions/13316185/r-convert-zipcode-or-lat-long-to-county/20131701#20131701
+#https://stackoverflow.com/questions/57892671/assign-a-geographic-point-to-a-group-defined-by-a-polygon-in-r-tidyverse-method
+#https://stackoverflow.com/questions/8751497/latitude-longitude-coordinates-to-state-code-in-r/8751965#8751965
+#https://rfrelat.github.io/Spatial1_LoadExtractGIS.html
