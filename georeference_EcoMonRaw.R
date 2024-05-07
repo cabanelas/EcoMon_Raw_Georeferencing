@@ -164,7 +164,6 @@ st_intersects(EMstrat_valid, EMstrat_b_valid)
 
 which(!st_is_valid(EMstrat_merged_int))
 
-
 ## ------------------------------------------ ##
 #         Merging bio EcoMon + geo/shp  -----
 ## ------------------------------------------ ##
