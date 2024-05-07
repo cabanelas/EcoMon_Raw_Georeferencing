@@ -13,12 +13,28 @@ library(RColorBrewer)
 library(mapdata)
 library(ggOceanMaps)
 library(ggspatial)
-
+library(sf)
 ## ------------------------------------------ ##
 #            Data -----
 ## ------------------------------------------ ##
 eco_fin <- read.csv(file.path("output",
                               "EcoMon_Plankton_Data_v3_8_georef.csv"))
+
+EMstrat_b <- st_read(file.path("raw", "EcomonStrata_v4b.shp")) #48 polygons 
+# v4b created 04JAN2016
+st_layers(file.path("raw", "EcomonStrata_v4b.shp"))
+
+#coordinate reference system
+st_crs(EMstrat_b)
+
+# CRS WGS 84
+EMstrat_b <- st_set_crs(EMstrat_b, 4326)
+
+#coordinate reference system set to WGS84
+st_crs(EMstrat_b)
+
+# make an invalid geometry valid
+EMstrat_b_valid <- st_make_valid(EMstrat_b)
 
 
 ## ------------------------------------------ ##
@@ -64,7 +80,7 @@ qualitative_hcl(4, palette = "Dark 3")
 ###############################################################
 
 basemap(limits = c(-80, -64, 33, 46),
-        land.col = "gray21",
+        #land.col = "gray21",
         land.border.col = NA,
         grid.col = NA) +
   ggspatial::annotation_spatial(data = EMstrat_b, 
@@ -85,8 +101,10 @@ basemap(limits = c(-80, -64, 33, 46),
                                "GOM" = "Gulf of Maine", 
                                "MAB" = "Mid-Atlantic Bight", 
                                "SNE" = "Southern New England")) +
-  theme(axis.text = element_text(color = "black"),
-        legend.text = element_text(size = 14))
+  theme(axis.text = element_text(color = "black", size = 15),
+        axis.title = element_text(size = 15),
+        legend.text = element_text(size = 16, color = "black"),
+        legend.position = c(0.72,0.32))
 ###############################################################
 
 
@@ -158,9 +176,9 @@ centroids <- st_centroid(EMstrat_b_valid)
 region_centers <- centroids %>%
   st_coordinates() %>%
   as.data.frame() %>%
-  mutate(Region = EMstrat_b_valid$Region) %>%
-  group_by(Region) %>%
-  summarise(lon = mean(X), lat = mean(Y)) %>%
+  dplyr::mutate(Region = EMstrat_b_valid$Region) %>%
+  dplyr::group_by(Region) %>%
+  dplyr::summarise(lon = mean(X), lat = mean(Y)) %>%
   st_as_sf(coords = c("lon", "lat"), crs = st_crs(EMstrat_b_valid))
 
 # Plot
@@ -179,7 +197,7 @@ basemap(limits = c(-80, -64, 33, 46),
         grid.col = NA) +
   geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
   geom_sf_text(data = region_centers, aes(label = Region), 
-               size = 5, fontface = "bold", color = "black") +
+               size = 8, fontface = "bold", color = "black") +
   annotation_scale(location = "br") + 
   annotation_north_arrow(location = "br", 
                          pad_x = unit(0.4, "in"), 
@@ -194,11 +212,77 @@ basemap(limits = c(-80, -64, 33, 46),
                                "GOM" = "Gulf of Maine", 
                                "MAB" = "Mid-Atlantic Bight", 
                                "SNE" = "Southern New England")) +
-  theme(axis.text = element_text(color = "black", size = 12),
+  theme(axis.text = element_text(color = "black", size = 15),
         axis.title = element_text(size = 15)) +
   scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
   scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4)) 
 ###############################################################
+EMstrat_sf <- st_as_sf(EMstrat_b_valid)
+
+# Aggregate by region using st_union
+EMstrat_b_aggregated <- st_union(EMstrat_sf)
+#EMstrat_b_aggregated <- aggregate(EMstrat_b_valid, by = list(Region = EMstrat_b_valid$Region), FUN = function(x) st_union(x))
+
+basemap(limits = c(-80, -64, 33, 46),
+        land.col = "gray21",
+        land.border.col = NA,
+        grid.col = NA) +
+  geom_sf(data = EMstrat_b_aggregated, aes(fill = NULL), color = "black") + # Set fill to NULL
+  geom_sf_text(data = region_centers, aes(label = Region), 
+               size = 8, fontface = "bold", color = "black") + 
+  annotation_scale(location = "br") + 
+  annotation_north_arrow(location = "br", 
+                         pad_x = unit(0.4, "in"), 
+                         pad_y = unit(0.4, "in"),
+                         which_north = "true") +
+  guides(fill = "none") +
+  scale_fill_manual(values = c("GB" = "#E16A86", 
+                               "GOM" = "#909800", 
+                               "MAB" = "#00AD9A", 
+                               "SNE" = "#9183E6"),
+                    labels = c("GB" = "Georges Bank", 
+                               "GOM" = "Gulf of Maine", 
+                               "MAB" = "Mid-Atlantic Bight", 
+                               "SNE" = "Southern New England")) +
+  theme(axis.text = element_text(color = "black", size = 15),
+        axis.title = element_text(size = 15)) +
+  scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
+  scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4))
+
+
+
+
+EMstrat_sf <- st_as_sf(EMstrat_b_valid)
+
+# Aggregate by region using st_union
+EMstrat_b_aggregated <- st_union(EMstrat_sf)
+
+basemap(limits = c(-80, -64, 33, 46),
+        land.col = "gray21",
+        land.border.col = NA,
+        grid.col = NA) +
+  geom_sf(data = EMstrat_sf, aes(fill = NULL), color = "black") + # Plot original polygons
+  geom_sf(data = EMstrat_b_aggregated, aes(fill = NULL), color = "black") + # Plot aggregated polygons
+  geom_sf_text(data = region_centers, aes(label = Region), 
+               size = 8, fontface = "bold", color = "black") + 
+  annotation_scale(location = "br") + 
+  annotation_north_arrow(location = "br", 
+                         pad_x = unit(0.4, "in"), 
+                         pad_y = unit(0.4, "in"),
+                         which_north = "true") +
+  guides(fill = "none") +
+  scale_fill_manual(values = c("GB" = "#E16A86", 
+                               "GOM" = "#909800", 
+                               "MAB" = "#00AD9A", 
+                               "SNE" = "#9183E6"),
+                    labels = c("GB" = "Georges Bank", 
+                               "GOM" = "Gulf of Maine", 
+                               "MAB" = "Mid-Atlantic Bight", 
+                               "SNE" = "Southern New England")) +
+  theme(axis.text = element_text(color = "black", size = 15),
+        axis.title = element_text(size = 15)) +
+  scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
+  scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4))
 
 
 
