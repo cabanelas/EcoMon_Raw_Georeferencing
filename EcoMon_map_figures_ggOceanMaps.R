@@ -42,6 +42,7 @@ EMstrat_b_valid <- st_make_valid(EMstrat_b)
 ## ------------------------------------------ ##
 #citation("ggOceanMaps")
 
+# all sampling points
 basemap(limits = c(-80, -62, 32, 46),
         land.col = "gray21",
         land.border.col = NA,
@@ -58,25 +59,20 @@ basemap(limits = c(-80, -62, 32, 46),
   ) 
 ###############################################################
 
-
+# all sampling points with bathymetry
 basemap(limits = c(-80, -64, 32, 46),
         bathymetry = T,
         bathy.style = "rcb") +
   ggspatial::geom_spatial_point(data = eco_fin, 
                                 aes(x = lon, y = lat,
-                                    color = Region))
+                                    color = Region)
+                                    )
+#ggspatial::geom_spatial_polygon
 ###############################################################
-
-
-basemap(limits = c(-80, -64, 32, 46)) +
-  ggspatial::geom_spatial_polygon(data = EMstrat_b, 
-                                  aes(fill = Region))
-###############################################################
-
 
 #library("colorspace")
-hcl_palettes(plot = TRUE)
-qualitative_hcl(4, palette = "Dark 3")
+hcl_palettes(plot = TRUE) #to look at palette options
+qualitative_hcl(4, palette = "Dark 3") #to get hex values of specific palette
 ###############################################################
 
 basemap(limits = c(-80, -64, 33, 46),
@@ -104,10 +100,13 @@ basemap(limits = c(-80, -64, 33, 46),
   theme(axis.text = element_text(color = "black", size = 15),
         axis.title = element_text(size = 15),
         legend.text = element_text(size = 16, color = "black"),
-        legend.position = c(0.72,0.32))
+        legend.position = c(0.72,0.32))  +
+  scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -65, by = 5)) +
+  scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4)) 
 ###############################################################
 
 
+# having trouble removing duplicated text annotation 
 
 basemap(limits = c(-80, -64, 33, 46),
         land.col = "gray21",
@@ -135,41 +134,6 @@ basemap(limits = c(-80, -64, 33, 46),
         legend.text = element_text(size = 14))
 ###############################################################
 
-
-
-
-basemap(limits = c(-80, -64, 33, 46),
-        land.col = "gray21",
-        land.border.col = NA,
-        grid.col = NA) +
-  geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
-  #geom_sf_text(data = EMstrat_b_valid, aes(label = Region), 
-  #             size = 4, color = "black") +
-  #geom_sf_text(data = st_centroid(EMstrat_b_valid), aes(label = Region), 
-  #             size = 4, color = "black") +
-  ggrepel::geom_label_repel(
-    data = EMstrat_b_valid, aes(label = Region, geometry = geometry),
-    stat = "sf_coordinates", min.segment.length = 0,
-    size = 4, color = "black", box.padding = 0.5) +
-  annotation_scale(location = "br") + 
-  annotation_north_arrow(location = "br", 
-                         pad_x = unit(0.4, "in"), 
-                         pad_y = unit(0.4, "in"),
-                         which_north = "true") +
-  guides(fill = guide_legend(title = NULL)) +
-  scale_fill_manual(values = c("GB" = "#E16A86", 
-                               "GOM" = "#909800", 
-                               "MAB" = "#00AD9A", 
-                               "SNE" = "#9183E6"),
-                    labels = c("GB" = "Georges Bank", 
-                               "GOM" = "Gulf of Maine", 
-                               "MAB" = "Mid-Atlantic Bight", 
-                               "SNE" = "Southern New England")) +
-  theme(axis.text = element_text(color = "black", size = 12),
-        legend.text = element_text(size = 14))
-###############################################################
-
-
 centroids <- st_centroid(EMstrat_b_valid)
 
 # Aggregate by Region to get the average centroid
@@ -182,14 +146,6 @@ region_centers <- centroids %>%
   st_as_sf(coords = c("lon", "lat"), crs = st_crs(EMstrat_b_valid))
 
 # Plot
-basemap(limits = c(-80, -64, 33, 46),
-        land.col = "gray21",
-        land.border.col = NA,
-        grid.col = NA) +
-  geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
-  geom_sf_text(data = region_centers, aes(label = Region), 
-               size = 4, color = "black")
-###############################################################
 
 basemap(limits = c(-80, -64, 33, 46),
         land.col = "gray21",
@@ -197,7 +153,7 @@ basemap(limits = c(-80, -64, 33, 46),
         grid.col = NA) +
   geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
   geom_sf_text(data = region_centers, aes(label = Region), 
-               size = 8, fontface = "bold", color = "black") +
+               size = 7, fontface = "bold", color = "black") +
   annotation_scale(location = "br") + 
   annotation_north_arrow(location = "br", 
                          pad_x = unit(0.4, "in"), 
@@ -217,11 +173,12 @@ basemap(limits = c(-80, -64, 33, 46),
   scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
   scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4)) 
 ###############################################################
+
+
 EMstrat_sf <- st_as_sf(EMstrat_b_valid)
 
 # Aggregate by region using st_union
 EMstrat_b_aggregated <- st_union(EMstrat_sf)
-#EMstrat_b_aggregated <- aggregate(EMstrat_b_valid, by = list(Region = EMstrat_b_valid$Region), FUN = function(x) st_union(x))
 
 basemap(limits = c(-80, -64, 33, 46),
         land.col = "gray21",
@@ -249,8 +206,7 @@ basemap(limits = c(-80, -64, 33, 46),
   scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
   scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4))
 
-
-
+###############################################################
 
 EMstrat_sf <- st_as_sf(EMstrat_b_valid)
 
@@ -283,8 +239,7 @@ basemap(limits = c(-80, -64, 33, 46),
         axis.title = element_text(size = 15)) +
   scale_x_continuous(expand = c(0, 0), breaks = seq(-80, -64, by = 4)) +
   scale_y_continuous(expand = c(0, 0), breaks = seq(34, 46, by = 4))
-
-
+###############################################################
 
 #https://download.gebco.net/
 dir <- file.path("raw", "GEBCO_05_May_2024", 
@@ -306,6 +261,60 @@ map("worldHires", col="grey90", border="grey50",
     fill=TRUE, add=TRUE)
 
 EMstrat_b_valida <- as(EMstrat_b_valid, "Spatial") 
-plot(EMstrat_b_valida["Region"])
 map("worldHires", col="grey90", border="grey50", 
     fill=TRUE, add=TRUE)
+
+###############################################################
+
+# Aggregate by region using st_union and create region_data data frame
+region_data <- data.frame(Region = character(), geometry = list(), stringsAsFactors = FALSE)
+for (region in unique(EMstrat_b_valid$Region)) {
+  region_geom <- st_union(EMstrat_b_valid[EMstrat_b_valid$Region == region, ])
+  region_data <- rbind(region_data, data.frame(Region = region, geometry = list(region_geom)))
+}
+
+# Convert geometry column to sf object
+region_data$geometry <- st_sfc(region_data$geometry)
+
+# Plot the map with labels
+basemap(limits = c(-80, -64, 33, 46),
+        land.col = "gray21",
+        land.border.col = NA,
+        grid.col = NA) +
+  geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
+  ggrepel::geom_label_repel(
+    data = region_data, aes(label = Region, geometry = geometry),
+    stat = "sf_coordinates", min.segment.length = 0,
+    size = 4, color = "black", box.padding = 0.5) +
+  annotation_scale(location = "br") + 
+  annotation_north_arrow(location = "br", 
+                         pad_x = unit(0.4, "in"), 
+                         pad_y = unit(0.4, "in"),
+                         which_north = "true") +
+  guides(fill = guide_legend(title = NULL)) +
+  scale_fill_manual(values = c("GB" = "#E16A86", 
+                               "GOM" = "#909800", 
+                               "MAB" = "#00AD9A", 
+                               "SNE" = "#9183E6"),
+                    labels = c("GB" = "Georges Bank", 
+                               "GOM" = "Gulf of Maine", 
+                               "MAB" = "Mid-Atlantic Bight", 
+                               "SNE" = "Southern New England")) +
+  theme(axis.text = element_text(color = "black", size = 12),
+        legend.text = element_text(size = 14))
+###############################################################
+
+
+# cant figure out how to add/separate regions 
+
+# convert EMstrat_b_valid to an sf object
+EMstrat_sf <- st_as_sf(EMstrat_b_valid)
+
+# group by region and extract exterior rings
+EMstrat_exterior <- st_cast(st_collection_extract(st_union(st_cast(EMstrat_sf, "POLYGON"))), "LINESTRING")
+
+# plot 
+ggplot() +
+  #geom_sf(data = EMstrat_sf, fill = "transparent", color = "black") + # Plot the original polygons
+  geom_sf(data = EMstrat_exterior, color = "black", size = 1) + # Plot the exterior boundaries
+  theme_void()
