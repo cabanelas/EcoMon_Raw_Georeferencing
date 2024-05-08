@@ -148,7 +148,7 @@ region_centers <- centroids %>%
 # Plot
 
 basemap(limits = c(-80, -64, 33, 46),
-        land.col = "gray21",
+        #land.col = "gray21",
         land.border.col = NA,
         grid.col = NA) +
   geom_sf(data = EMstrat_b_valid, aes(fill = Region), color = NA) +
@@ -257,10 +257,6 @@ plot(bathy, xlim=c(-80,-64), ylim=c(32, 46),
 
 plot(EMstrat_tog_val1)
 plot(EMstrat_b_valid["Region"])
-map("worldHires", col="grey90", border="grey50", 
-    fill=TRUE, add=TRUE)
-
-EMstrat_b_valida <- as(EMstrat_b_valid, "Spatial") 
 map("worldHires", col="grey90", border="grey50", 
     fill=TRUE, add=TRUE)
 
