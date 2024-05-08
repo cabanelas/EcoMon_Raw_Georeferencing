@@ -318,3 +318,41 @@ ggplot() +
   #geom_sf(data = EMstrat_sf, fill = "transparent", color = "black") + # Plot the original polygons
   geom_sf(data = EMstrat_exterior, color = "black", size = 1) + # Plot the exterior boundaries
   theme_void()
+
+
+##  need to fix
+# Convert EMstrat_b_valid to an sf object
+EMstrat_sf <- st_as_sf(EMstrat_b_valid)
+
+# Extract outer boundaries for each region
+region_boundaries <- st_boundary(st_union(EMstrat_sf))
+
+# Plot the boundaries
+ggplot() +
+  #geom_sf(data = EMstrat_sf, fill = "transparent", color = "black") +  # Plot the original polygons
+  geom_sf(data = region_boundaries, color = "black", size = 1) +         # Plot the boundaries
+  theme_void()
+
+# Extract internal boundaries for each region
+internal_boundaries <- st_difference(st_union(EMstrat_sf), st_union(region_boundaries))
+
+# Plot the boundaries
+ggplot() +
+  geom_sf(data = EMstrat_sf, fill = "transparent", color = "black") +      # Plot the original polygons
+  geom_sf(data = region_boundaries, color = "black", size = 1) +             # Plot the outer boundaries
+  geom_sf(data = internal_boundaries, color = "black", linetype = "dotted") + # Plot the internal boundaries
+  theme_void()
+
+
+# Extract external boundaries for each region
+external_boundaries <- st_boundary(st_union(EMstrat_sf))
+
+# Extract internal boundaries for each region
+internal_boundaries <- st_difference(st_union(EMstrat_sf), st_union(external_boundaries))
+
+# Plot the boundaries
+ggplot() +
+  geom_sf(data = EMstrat_sf, fill = "transparent", color = "black") +  # Plot the original polygons
+  geom_sf(data = external_boundaries, color = "black", size = 1) +      # Plot the external boundaries
+  geom_sf(data = internal_boundaries, color = "black", linetype = "dotted") +  # Plot the internal boundaries
+  theme_void()
