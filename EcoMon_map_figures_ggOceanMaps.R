@@ -8,12 +8,13 @@
 ## ------------------------------------------ ##
 #            Packages -----
 ## ------------------------------------------ ##
-library("colorspace")
-library(RColorBrewer)
-library(mapdata)
-library(ggOceanMaps)
-library(ggspatial)
-library(sf)
+library("colorspace") #v2.1.0
+library(RColorBrewer) #v1.1.3
+library(mapdata) #v2.3.1
+library(ggOceanMaps) #v2.2.0
+library(ggspatial) #v1.1.8
+library(sf) #v.1.0.15
+
 ## ------------------------------------------ ##
 #            Data -----
 ## ------------------------------------------ ##
